@@ -5,6 +5,8 @@ A FastAPI service that reviews GitHub pull requests like a senior engineer. It r
 - **On demand:** send a PR link to `POST /reviews` and get the review back as JSON.
 - **Automatically:** GitHub calls `POST /webhooks/github` when a PR is opened or updated, and the agent posts its comments on the PR.
 
+**Live demo:** see the agent's comments on a real pull request at [code-review-demo#1](https://github.com/bhavanakumarianna/code-review-demo/pull/1/files). The PR adds a file with planted bugs and no hints in the code. The agent found all of them and posted 5 line comments (1 critical, 3 major, 1 minor) in about 30 seconds.
+
 ---
 
 ## Architecture
@@ -136,30 +138,51 @@ curl -X POST http://localhost:8000/reviews \
   -d '{"pr_url": "https://github.com/you/test-repo/pull/1", "post_comments": false}'
 ```
 
-The response looks like this. This is an illustrative example: the wording varies from run to run.
+Real output from the live demo above (`claude-opus-5-5`, `post_comments: true`, 4 agent steps, about 32 seconds). The wording varies from run to run.
 
 ```json
 {
-  "pr_url": "https://github.com/you/test-repo/pull/1",
-  "summary": "Adds user and order lookups. Introduces a SQL injection and a hardcoded API key, and the order totals run one query per user.",
+  "pr_url": "https://github.com/bhavanakumarianna/code-review-demo/pull/1",
+  "summary": "I posted 5 comments on PR #1 (`orders.py`) and am requesting changes. The most serious issue is a SQL injection in `get_user`: line 9 puts `user_id` straight into the SQL with an f-string. There are three major issues. An API key is hardcoded on line 5 (it looks like a placeholder, but it shouldn't be in source). `get_order_totals` runs one query per user ID, and it returns `None` instead of 0 for users with no orders. `add_tag` uses a list as its default argument, so tags carry over between calls. The minor issue is a bare `except` in `safe_divide` that hides real errors. I didn't comment on the analyzer's `SELECT *` hint separately; I mentioned it inside the SQL injection comment.",
   "verdict": "request_changes",
   "comments": [
     {
-      "path": "examples/vulnerable_code.py",
-      "line": 18,
+      "path": "orders.py",
+      "line": 9,
       "severity": "critical",
       "category": "security",
-      "body": "SQL injection: `user_id` is interpolated into the query with an f-string. Use a parameter instead:\n```python\nconn.execute(\"SELECT * FROM users WHERE id = ?\", (user_id,))\n```"
+      "body": "**SQL injection.** `user_id` is a `str` placed straight into the SQL with an f-string. Input like `1 OR 1=1` or `1; DROP TABLE users` changes the query. Use a parameterized query instead: `conn.execute(\"SELECT * FROM users WHERE id = ?\", (user_id,)).fetchone()`. While you're here, list the columns you need instead of using `SELECT *`."
     },
     {
-      "path": "examples/vulnerable_code.py",
-      "line": 25,
+      "path": "orders.py",
+      "line": 5,
+      "severity": "major",
+      "category": "security",
+      "body": "**Hardcoded credential.** An API key is committed to source. Even if this value is a placeholder, this pattern leads to real keys landing in git history. Load it at runtime instead, e.g. `API_KEY = os.environ[\"API_KEY\"]`, or from a secret manager. The constant is also unused in this module, so it may be possible to drop it."
+    },
+    {
+      "path": "orders.py",
+      "line": 15,
       "severity": "major",
       "category": "performance",
-      "body": "N+1 query: one SELECT per user. Fetch all totals in one query with `WHERE user_id IN (...) GROUP BY user_id`."
+      "body": "**N+1 queries.** This runs one query per user ID, so it gets slow as `user_ids` grows. Fetch everything in one grouped query: `SELECT user_id, SUM(amount) FROM orders WHERE user_id IN (?,?,...) GROUP BY user_id`. The current code also has a correctness issue: `SUM` returns NULL for users with no orders, so `totals[uid]` is `None` instead of `0`, and callers doing arithmetic on it will fail. Start every user at 0, then fill in the query results."
+    },
+    {
+      "path": "orders.py",
+      "line": 20,
+      "severity": "major",
+      "category": "bug",
+      "body": "**Mutable default argument.** The `[]` default is created once and shared by every call, so tags from earlier calls leak into later ones: `add_tag(\"a\")` then `add_tag(\"b\")` returns `[\"a\", \"b\"]`. Fix: use `tags: list | None = None` and add `if tags is None: tags = []` at the top of the function."
+    },
+    {
+      "path": "orders.py",
+      "line": 28,
+      "severity": "minor",
+      "category": "bug",
+      "body": "**Bare `except`.** This catches everything, including `KeyboardInterrupt`, `SystemExit` and `TypeError` from bad inputs, and turns all of it into `None`, which hides real bugs. Catch only the case you mean to handle: `except ZeroDivisionError: return None`."
     }
   ],
-  "posted_comments": 0
+  "posted_comments": 5
 }
 ```
 
@@ -210,9 +233,14 @@ When you deploy for real, use your server's public URL instead of ngrok.
    ```
    Queued review for https://github.com/you/test-repo/pull/1 (action=opened)
    Reviewing https://github.com/you/test-repo/pull/1 (1 files, posting=True)
+   Agent step 1: stop_reason=tool_use
    Tool call: get_pr_diff {}
-   Tool call: analyze_code {'file_path': 'vulnerable_code.py'}
-   Tool call: post_review_comment {'path': 'vulnerable_code.py', 'line': 18, ...}
+   Agent step 2: stop_reason=tool_use
+   Tool call: analyze_code {'file_path': 'orders.py'}
+   Agent step 3: stop_reason=tool_use
+   Tool call: post_review_comment {'path': 'orders.py', 'line': 9, 'severity': 'critical', ...}
+   ... (one call per issue, all in the same step)
+   Agent step 4: stop_reason=end_turn
    Webhook review of ... done: verdict=request_changes, 5 comments posted
    ```
 5. Open the PR's **Files changed** tab. The agent's comments are on the exact lines, labelled with severity and category.

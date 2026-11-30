@@ -1,0 +1,10 @@
+# Secrets: never commit your real tokens
+.env
+
+# Python build/cache files
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local virtual environment
+.venv/

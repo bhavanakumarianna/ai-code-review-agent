@@ -1,0 +1,9 @@
+# Files we don't want copied into the Docker image.
+# .env is excluded so tokens are passed at runtime, not baked into the image.
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+tests/

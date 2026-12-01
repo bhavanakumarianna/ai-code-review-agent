@@ -7,6 +7,8 @@ A FastAPI service that reviews GitHub pull requests like a senior engineer. It r
 
 **Live demo:** see the agent's comments on a real pull request at [code-review-demo#1](https://github.com/bhavanakumarianna/code-review-demo/pull/1/files). The PR adds a file with planted bugs and no hints in the code. The agent found all of them and posted 5 line comments (1 critical, 3 major, 1 minor) in about 30 seconds.
 
+> 📘 **New to the concepts?** Read the [complete learning guide](docs/GUIDE.md): how every part works, running it in VS Code, exercises, and interview prep.
+
 ---
 
 ## Architecture

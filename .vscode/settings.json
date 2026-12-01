@@ -1,0 +1,15 @@
+{
+  // Use the project's own virtual environment (has all dependencies installed).
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  // Load variables from .env when running/debugging Python.
+  "python.envFile": "${workspaceFolder}/.env",
+  // Enable the Testing panel (beaker icon) with pytest.
+  "python.testing.pytestEnabled": true,
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestArgs": ["tests"],
+  // Hide clutter from the file explorer.
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.pytest_cache": true
+  }
+}

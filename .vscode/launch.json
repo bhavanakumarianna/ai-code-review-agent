@@ -1,0 +1,25 @@
+{
+  // Run configurations for the "Run and Debug" panel (Cmd+Shift+D), or press F5.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Code Review Agent: Run API server",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["app.main:app", "--port", "8001"],
+      "envFile": "${workspaceFolder}/.env",
+      "cwd": "${workspaceFolder}",
+      "justMyCode": true
+    },
+    {
+      "name": "Code Review Agent: Run all tests",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-v"],
+      "cwd": "${workspaceFolder}",
+      "justMyCode": true
+    }
+  ]
+}
